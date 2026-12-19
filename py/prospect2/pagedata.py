@@ -354,6 +354,8 @@ class PageData:
 
     Decoded (lazily, float64, NaN where masked): wave, flux, noise, model.
     Index with a bool mask, integer indices or a slice: p[p.fibermap['FIBER'] < 2010].
+    Don't reorder fibermap or redshifts rows in place (e.g. p.fibermap.sort(...)):
+    reorder the whole page with p[order], e.g. p[np.argsort(p.redshifts['Z'])].
     """
 
     def __init__(self, fibermap, redshifts, extra, arrays, wave0, dwave, nwave, sources,
