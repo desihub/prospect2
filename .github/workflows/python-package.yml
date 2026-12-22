@@ -1,0 +1,85 @@
+# Modeled on desispec's and redrock's python-package.yml
+name: CI
+
+on:
+    push:
+        branches:
+            - '*'
+        tags:
+            - '*'
+    pull_request:
+
+jobs:
+    tests:
+        name: Unit tests
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                  # latest everything
+                  - os: ubuntu-latest
+                    python-version: '3.14'
+                    numpy-version: ''
+                    scipy-version: ''
+                    astropy-version: ''
+                  # oldest supported python (requires-python >= 3.10), with numpy < 2 and older astropy/scipy
+                  - os: ubuntu-latest
+                    python-version: '3.10'
+                    numpy-version: '<2.0'
+                    scipy-version: '<1.14'
+                    astropy-version: '<6.1'
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - name: Set up Python ${{ matrix.python-version }}
+              uses: actions/setup-python@v5
+              with:
+                python-version: ${{ matrix.python-version }}
+            - name: Install prospect2 and its dependencies
+              #- DESI packages: the latest releases on PyPI, unpinned.  If a newer
+              #- release is ever needed from git, that becomes a documented dependency.
+              run: |
+                python -m pip install --upgrade pip
+                python -m pip install '.[test]' 'numpy${{ matrix.numpy-version }}' 'scipy${{ matrix.scipy-version }}' 'astropy${{ matrix.astropy-version }}'
+                python -m pip list
+            - name: Run the tests (tiers 1-2; tier 3 skips without the real data)
+              run: pytest -rs
+            - name: Run the browser tests (tier 4)
+              run: |
+                #- Ubuntu 24.04 AppArmor blocks Chrome's sandbox for unprivileged users
+                sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+                google-chrome --version
+                pytest -rs -m browser
+
+    package:
+        name: Package contents
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - name: Set up Python
+              uses: actions/setup-python@v5
+              with:
+                python-version: '3.14'
+            - name: Build the wheel and sdist
+              run: |
+                python -m pip install --upgrade pip build
+                python -m build --outdir dist
+            - name: Check the wheel has the viewer template, uPlot, line lists and script
+              run: |
+                python - <<'EOF'
+                import glob, zipfile
+                names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist()
+                need = ['prospect2/data/prospect2_template.html',
+                        'prospect2/data/vendor/uPlot.iife.min.js',
+                        'prospect2/data/vendor/uPlot.LICENSE',
+                        'prospect2/data/emission_lines.txt',
+                        'prospect2/data/absorption_lines.txt']
+                missing = [n for n in need if n not in names]
+                missing += [] if any(n.endswith('/scripts/plot_prospect2') for n in names) else ['bin/plot_prospect2']
+                assert not missing, f'missing from wheel: {missing}'
+                assert not any(n.startswith('scratch/') for n in names), 'scratch/ leaked into the wheel'
+                print(f'{len(names)} files OK')
+                EOF

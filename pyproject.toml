@@ -21,6 +21,10 @@ classifiers = [ "Development Status :: 3 - Alpha",
                 "Topic :: Scientific/Engineering :: Astronomy",
                 "Topic :: Scientific/Engineering :: Visualization" ]
 
+[project.urls]
+Homepage = "https://github.com/desihub/prospect2"
+Issues = "https://github.com/desihub/prospect2/issues"
+
 [project.optional-dependencies]
 # desitarget: target-bit names (ELG, LRG, ...) on the page; omitted without it
 all = ["desitarget"]

@@ -126,6 +126,12 @@ Plain `pytest` never runs tier 4: it is opt-in (`addopts` in `pyproject.toml`), 
 Chrome and is slower. Run it separately after changing the viewer template or the payload
 encoding; it is the only test of the JS.
 
+GitHub Actions (`.github/workflows/python-package.yml`) runs tiers 1, 2 and 4 on every push and
+pull request, with `pip install .[test]` and the latest PyPI releases of the DESI packages (Python
+3.14 with current numpy/astropy, as at NERSC, and the oldest supported, 3.10, with numpy < 2). It
+also checks that the wheel contains the template, uPlot and line lists. Tier 3 skips there (no real
+data). prospect2 needs no DESI release newer than PyPI's; if it ever does, it will be listed here.
+
 | tier | file(s)                                      | needs                                      |
 |------|----------------------------------------------|--------------------------------------------|
 | 1    | `test_util.py`, `test_encode.py`, `test_models.py` | nothing                              |
