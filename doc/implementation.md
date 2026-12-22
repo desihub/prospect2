@@ -130,7 +130,10 @@ Decisions:
 - Model round trip: error ≤ half a step. (Until 2026-11-14 the model was quantized with the exact
   scale but decoded with the 6-digit `mscale`, adding up to 5e-6·|model|; now `quantize_model`
   quantizes with the rounded scale.)
-- Chrome must run without `--user-data-dir`: with it, headless Chrome on macOS hangs.
+- Chrome must run without `--user-data-dir` on macOS: with it, headless Chrome there hangs. On
+  Linux it gets a fresh one per launch (CI, 2026-12-22: Chrome hung intermittently, and after a
+  timeout killed only the main process, its leftover helpers held the shared profile so every
+  later launch hung too). A hung Chrome is killed with its whole process group and retried once.
 - *Tier 2 needs no data* (2026-12-22): `synthetic_spectra` builds the Spectra itself instead of
   calling `desispec.test.util.get_blank_spectra`, whose `empty_fibermap` loads the desimodel
   focalplane data only to fill columns the page doesn't read (FIBERASSIGN_X/Y, LOCATION, ...).
