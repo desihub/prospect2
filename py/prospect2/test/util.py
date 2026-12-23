@@ -49,19 +49,56 @@ def find_test_data():
     return None
 
 
+def synthetic_fibermap(nspec):
+    """
+    Fibermap with the columns of desispec.io.empty_fibermap that the page
+    reads (same dtypes, defaults and header), plus PETAL_LOC as one it doesn't read.
+    """
+    fm = Table(meta=dict(EXTNAME='FIBERMAP', SURVEY='main'))
+    fm['TARGETID'] = np.arange(nspec, dtype=np.int64)
+    fm['PETAL_LOC'] = np.zeros(nspec, dtype=np.int16)
+    fm['FIBER'] = np.arange(nspec, dtype=np.int32)
+    fm['FIBERSTATUS'] = np.zeros(nspec, dtype=np.int32)
+    fm['TARGET_RA'] = np.zeros(nspec)
+    fm['TARGET_DEC'] = np.zeros(nspec)
+    fm['OBJTYPE'] = np.zeros(nspec, dtype='U3')
+    fm['MORPHTYPE'] = np.zeros(nspec, dtype='U4')
+    fm['EBV'] = np.full(nspec, 0.001, dtype=np.float32)
+    for col in ('FLUX_G', 'FLUX_R', 'FLUX_Z', 'FLUX_W1', 'FLUX_W2', 'FIBERFLUX_R'):
+        fm[col] = np.zeros(nspec, dtype=np.float32)
+    for col in ('DESI_TARGET', 'BGS_TARGET', 'MWS_TARGET', 'SCND_TARGET'):
+        fm[col] = np.zeros(nspec, dtype=np.int64)
+    fm['EXPTIME'] = np.zeros(nspec)
+    return fm
+
+
 def synthetic_spectra(nspec=4, seed=1):
     """
     desispec Spectra with realistic b/r/z grids, unit-ish flux with noise
     sigma=0.5, no masked pixels, and a fibermap with the columns the page reads.
     TARGETIDs start at TARGETID0, fibers at 0.
+
+    Built directly rather than with desispec.test.util.get_blank_spectra: its
+    empty_fibermap needs the desimodel focalplane data (for columns the page
+    doesn't read), which CI doesn't have.  The wavelength grids and the
+    fibermap columns the page reads (dtypes, defaults) match get_blank_spectra.
     """
-    from desispec.test.util import get_blank_spectra
+    from desispec.spectra import Spectra
+    from desispec.test.util import get_resolmatrix_fixedsigma
     rng = np.random.default_rng(seed)
-    sp = get_blank_spectra(nspec)
-    for b in sp.bands:
-        shape = sp.flux[b].shape
-        sp.ivar[b][:] = 4.0
-        sp.flux[b][:] = 1.0 + rng.normal(0, 0.5, size=shape)
+    wave = dict(b=np.arange(3600, 5800.1, 0.8),
+                r=np.arange(5760, 7620.1, 0.8),
+                z=np.arange(7520, 9824.1, 0.8))
+    flux, ivar, mask, rdat = {}, {}, {}, {}
+    for b, w in wave.items():
+        shape = (nspec, len(w))
+        flux[b] = 1.0 + rng.normal(0, 0.5, size=shape)
+        ivar[b] = np.full(shape, 4.0)
+        mask[b] = np.zeros(shape, dtype=np.int32)
+        rdat[b] = get_resolmatrix_fixedsigma(nspec, len(w))
+    fm = synthetic_fibermap(nspec)
+    sp = Spectra(bands=tuple(wave), wave=wave, flux=flux, ivar=ivar, mask=mask,
+                 resolution_data=rdat, fibermap=fm)
     fm = sp.fibermap
     fm['TARGETID'] = TARGETID0 + np.arange(nspec)
     fm['OBJTYPE'] = 'TGT'

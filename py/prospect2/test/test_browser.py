@@ -9,7 +9,7 @@ fiber lists like util.parse_fiberlist (-f).  Chrome comes from $CHROME, the macO
 google-chrome / chromium on $PATH; skipped if none is found.
 """
 
-import os, re, json, shutil, subprocess
+import os, re, sys, json, signal, shutil, subprocess
 import numpy as np
 import pytest
 
@@ -51,6 +51,31 @@ def _chrome():
     return None
 
 
+def _run_chrome(chrome, page, tmp_path, timeout=60, tries=2):
+    """
+    Load `page` in headless Chrome; return its stderr (the console log).  A
+    hung Chrome is killed with all its helper processes and retried once.
+    """
+    cmd = [chrome, '--headless=new', '--disable-gpu', '--disable-dev-shm-usage',
+           '--no-first-run', '--no-default-browser-check',
+           '--window-size=1600,1100', '--virtual-time-budget=8000', '--enable-logging=stderr', '--v=0',
+           f'--screenshot={tmp_path / "page.png"}']
+    for attempt in range(tries):
+        #- Linux (CI): a fresh profile per launch, else a hung Chrome's leftover helper processes
+        #- hold the shared profile and every later launch hangs too.  Not on macOS: there, with
+        #- --user-data-dir, headless Chrome hangs instead of exiting.
+        profile = [] if sys.platform == 'darwin' else [f'--user-data-dir={tmp_path / f"profile{attempt}"}']
+        proc = subprocess.Popen(cmd + profile + [f'file://{page}#i=1'], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            return proc.communicate(timeout=timeout)[1]
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)       #- Chrome and all its helpers
+            err = proc.communicate()[1]
+    tail = '\n'.join(err.splitlines()[-30:])
+    pytest.fail(f'headless Chrome hung {tries} times ({timeout} s each); end of its log:\n{tail}')
+
+
 def _run_page(html, inject, tmp_path, expect_error=None):
     """
     Load `html` with the script `inject` added before </body> in headless
@@ -63,11 +88,7 @@ def _run_page(html, inject, tmp_path, expect_error=None):
     page = tmp_path / 'page.html'
     page.write_text(html.replace('</body>', inject, 1), encoding='utf-8')
 
-    #- no --user-data-dir: with it, headless Chrome on macOS hangs instead of exiting
-    cmd = [chrome, '--headless=new', '--disable-gpu',
-           '--window-size=1600,1100', '--virtual-time-budget=8000', '--enable-logging=stderr', '--v=0',
-           f'--screenshot={tmp_path / "page.png"}', f'file://{page}#i=1']
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stderr
+    out = _run_chrome(chrome, page, tmp_path)
     console = [line for line in out.splitlines() if 'CONSOLE' in line]
     errors = [line for line in console if 'Uncaught' in line or 'Error' in line]
     if expect_error:

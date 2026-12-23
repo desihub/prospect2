@@ -108,8 +108,8 @@ User decisions:
 Four tiers in `py/prospect2/test/` (user-approved design, 2026-11-14):
 1. *Unit tests* (no data): fiber lists, selection, output naming, q2 round trips, camera-model
    merging.
-2. *Synthetic Spectra* (`desispec.test.util.get_blank_spectra` + the fibermap columns the page
-   reads): `make_payload`/`make_html` behavior and errors, `parse()`, `PageData` selection,
+2. *Synthetic Spectra* (`test/util.py` `synthetic_spectra`: `get_blank_spectra`'s wavelength
+   grids and a fibermap of the columns the page reads): `make_payload`/`make_html` behavior and errors, `parse()`, `PageData` selection,
    stacking, round trips and refusals, and the payload key-set guard. Models are passed in and
    alternate-fit models are built by hand (`test/util.py` `synthetic_page`), so no redrock
    templates are needed.
@@ -130,7 +130,25 @@ Decisions:
 - Model round trip: error ≤ half a step. (Until 2026-11-14 the model was quantized with the exact
   scale but decoded with the 6-digit `mscale`, adding up to 5e-6·|model|; now `quantize_model`
   quantizes with the rounded scale.)
-- Chrome must run without `--user-data-dir`: with it, headless Chrome on macOS hangs.
+- Chrome must run without `--user-data-dir` on macOS: with it, headless Chrome there hangs. On
+  Linux it gets a fresh one per launch (CI, 2026-12-22: Chrome hung intermittently, and after a
+  timeout killed only the main process, its leftover helpers held the shared profile so every
+  later launch hung too). A hung Chrome is killed with its whole process group and retried once.
+- *Tier 2 needs no data* (2026-12-22): `synthetic_spectra` builds the Spectra itself instead of
+  calling `desispec.test.util.get_blank_spectra`, whose `empty_fibermap` loads the desimodel
+  focalplane data only to fill columns the page doesn't read (FIBERASSIGN_X/Y, LOCATION, ...).
+  Its fibermap copies `empty_fibermap`'s dtypes, defaults and header (SURVEY='main') for the
+  columns the page reads; the synthetic page was byte-identical to the one from
+  `get_blank_spectra` when this changed.
+- *CI* (GitHub Actions, 2026-12-22): tiers 1, 2 and 4 on Python 3.14 (latest packages, as at NERSC) and 3.10
+  (oldest supported Python, with numpy < 2, astropy < 6.1; NERSC is on 3.14 now, but old 3.10
+  environments should keep working); tier 3 skips (no real data in git, see above).
+  `pip install .[test]` with the latest PyPI releases of the DESI packages, unpinned (user,
+  2026-12-22): PyPI lags the git tags, but tests only need some reasonably recent release; if a
+  feature ever needs a newer release from git, that becomes a documented version dependency
+  (README), not a silent CI pin. No data needed (no desimodel data, no redrock templates). A
+  separate job builds the wheel and checks its package data. Chrome on the Ubuntu runner needs
+  `kernel.apparmor_restrict_unprivileged_userns=0` for its sandbox.
 
 ## Data handling (Python)
 
